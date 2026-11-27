@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+# Phone Clock for postmarketOS installs that use OpenRC instead of systemd.
+
+name="Phone Clock"
+description="Fullscreen clock and alarm"
+command="/opt/phone-clock/bin/phone-clock"
+supervisor="supervise-daemon"
+respawn_delay=3
+output_log="/var/log/phone-clock.log"
+error_log="/var/log/phone-clock.log"
+
+export PHONE_CLOCK_DATA=/var/lib/phone-clock
+export QT_QPA_PLATFORM=eglfs
+export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+export XDG_RUNTIME_DIR=/run/phone-clock
+
+depend() {
+    need localmount
+    after udev alsa networkmanager
+}
+
+start_pre() {
+    checkpath -d -m 0700 /run/phone-clock
+}
