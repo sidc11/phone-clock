@@ -6,8 +6,6 @@
 #include <QStandardPaths>
 #include <QtGlobal>
 
-static constexpr int kRate = 44100;
-
 AudioOut::AudioOut(const DeviceConfig &config, QObject *parent)
     : QObject(parent), m_config(config)
 {
@@ -67,21 +65,38 @@ void AudioOut::prepare()
     qInfo() << "audio output" << m_pcm;
 }
 
-void AudioOut::play(const QVector<qint16> &samples, bool loop, double volume)
+void AudioOut::play(AudioSource source, int rate, double volume)
 {
     stop();
-    if (samples.isEmpty() || QStandardPaths::findExecutable("aplay").isEmpty())
+    if (!source || QStandardPaths::findExecutable("aplay").isEmpty())
         return;
     prepare();
-    m_samples = samples;
-    m_pos = 0;
-    m_loop = loop;
+    m_source = std::move(source);
+    m_rate = rate;
     setVolume(volume);
     m_proc = new QProcess(this);
-    m_proc->start("aplay", {"-q", "-t", "raw", "-f", "S16_LE", "-r", QString::number(kRate),
+    m_proc->start("aplay", {"-q", "-t", "raw", "-f", "S16_LE", "-r", QString::number(m_rate),
                             "-c", "1", "-D", m_pcm, "-"});
     feed();
     m_feeder.start();
+}
+
+void AudioOut::play(const QVector<qint16> &samples, bool loop, double volume)
+{
+    if (samples.isEmpty())
+        return;
+    auto pos = std::make_shared<qsizetype>(0);
+    play([samples, loop, pos](qint16 *dst, qsizetype max) -> qsizetype {
+        if (*pos >= samples.size()) {
+            if (!loop)
+                return 0;
+            *pos = 0;
+        }
+        const qsizetype n = qMin(max, samples.size() - *pos);
+        std::copy(samples.constData() + *pos, samples.constData() + *pos + n, dst);
+        *pos += n;
+        return n;
+    }, 44100, volume);
 }
 
 void AudioOut::setVolume(double volume)
@@ -95,29 +110,25 @@ void AudioOut::feed()
 {
     if (!m_proc || m_proc->state() == QProcess::NotRunning)
         return;
-    const qsizetype chunk = kRate / 20;  // 50 ms
-    while (m_proc->bytesToWrite() < kRate / 4 * 2) {
-        if (m_pos >= m_samples.size()) {
-            if (!m_loop) {
-                m_proc->closeWriteChannel();
-                m_feeder.stop();
-                return;
-            }
-            m_pos = 0;
+    const qsizetype chunk = m_rate / 20;   // 50 ms
+    QVector<qint16> buf(chunk);
+    while (m_proc->bytesToWrite() < m_rate / 4 * 2) {
+        const qsizetype n = m_source(buf.data(), chunk);
+        if (n <= 0) {
+            m_proc->closeWriteChannel();
+            m_feeder.stop();
+            return;
         }
-        const qsizetype n = qMin(chunk, m_samples.size() - m_pos);
-        QByteArray out(int(n * 2), Qt::Uninitialized);
-        auto *dst = reinterpret_cast<qint16 *>(out.data());
         for (qsizetype i = 0; i < n; ++i)
-            dst[i] = qint16(m_samples[m_pos + i] * m_gain);
-        m_pos += n;
-        m_proc->write(out);
+            buf[i] = qint16(buf[i] * m_gain);
+        m_proc->write(reinterpret_cast<const char *>(buf.constData()), n * 2);
     }
 }
 
 void AudioOut::stop()
 {
     m_feeder.stop();
+    m_source = nullptr;
     if (m_proc) {
         QProcess *p = m_proc;
         m_proc = nullptr;

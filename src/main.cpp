@@ -121,8 +121,8 @@ int main(int argc, char *argv[])
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         const QString out = parser.value(shots);
         QDir().mkpath(out);
-        const QStringList names{"clock", "alarm", "alarm-expanded", "picker", "settings", "ring",
-                                "saver", "power", "clock-light", "clock-analog"};
+        const QStringList names{"clock", "alarm", "alarm-expanded", "picker", "settings", "ring", "saver", "power", "clock-light",
+                                "clock-analog"};
         auto step = std::make_shared<int>(0);
         auto *timer = new QTimer(&app);
         QObject::connect(timer, &QTimer::timeout, [=, &app] {

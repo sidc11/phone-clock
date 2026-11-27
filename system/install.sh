@@ -31,7 +31,7 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_
 cmake --build "$BUILD"
 cmake --install "$BUILD" >/dev/null
 mkdir -p /var/lib/phone-clock /etc/phone-clock
-rm -rf "$PREFIX/phoneclock"   # left over from the old Python version
+rm -rf "$PREFIX/phoneclock" "$PREFIX/share/phone-clock"   # left over from older versions
 
 # Device profile: first devices/<compatible>.conf that matches this device.
 if [ -r /proc/device-tree/compatible ]; then

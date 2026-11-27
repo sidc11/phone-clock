@@ -250,7 +250,9 @@ void Hardware::setBrightness(int percent)
     if (m_backlight.isEmpty() || percent == m_lastBrightness)
         return;
     m_lastBrightness = percent;
-    write(m_backlight + "/brightness", QByteArray::number(qMax(1, qRound(m_maxBacklight * percent / 100.0))));
+    // 0 turns the backlight off (sleep screen); anything else stays visible.
+    const int value = percent <= 0 ? 0 : qMax(1, qRound(m_maxBacklight * percent / 100.0));
+    write(m_backlight + "/brightness", QByteArray::number(value));
 }
 
 void Hardware::setLed(bool on)
